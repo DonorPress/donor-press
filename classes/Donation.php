@@ -717,10 +717,10 @@ class Donation extends ModelLite
                     
                     $dateField=(isset(self::s()->dateFields[self::input('dateField','get')])?self::input('dateField','get'):key(self::s()->dateFields));
                     if (self::input('df','get')){
-                        $where[]="DATE(`$dateField`)>='".self::input('df','get').($dateField=="Date"?"":" 00:00:00")."'";
+                        $where[]="`$dateField`>='".self::input('df','get').($dateField=="Date" || strlen(self::input('df','get'))>10?"":" 00:00:00")."'";
                     }
                     if (self::input('dt','get')){
-                        $where[]="DATE(`$dateField`)<='".self::input('dt','get').($dateField=="Date"?"":" 23:59:59")."'";
+                        $where[]="`$dateField`<='".self::input('dt','get').($dateField=="Date" || strlen(self::input('dt','get'))>10?"":" 23:59:59")."'";
                     }               
                     self::view_donations($where,
                         array(
@@ -1244,10 +1244,10 @@ class Donation extends ModelLite
 			$where[]="TransactionType='".(Donor::input('TransactionType','get')=="ZERO"?0:Donor::input('TransactionType','get'))."'";			
 		}
 		if (Donor::input('df','get')){
-			$where[]="`$dateField`>='".Donor::input('df','get').($dateField=="Date"?"":" 00:00:00")."'";
+			$where[]="`$dateField`>='".Donor::input('df','get').($dateField=="Date" ||strlen(Donor::input('df','get'))>0?"":" 00:00:00")."'";
 		}
 		if (Donor::input('dt','get')){
-			$where[]="`$dateField`<='".Donor::input('dt','get').($dateField=="Date"?"":" 23:59:59")."'";
+			$where[]="`$dateField`<='".Donor::input('dt','get').($dateField=="Date" || strlen(Donor::input('dt','get'))?"":" 23:59:59")."'";
 		}
 		if (Donor::input('CategoryId','get')){
 			$where[]="CategoryId='".(Donor::input('CategoryId','get')=="ZERO"?0:Donor::input('CategoryId','get'))."'";
