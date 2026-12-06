@@ -632,12 +632,12 @@ function donorpress_report_pace(){
 				}
 				print "<tr><th>Totals</th>";
 				$runningTotal=0;
-				$runningTotalTrack=[];
+				
 				for($i=$minPeriod;$i<=$maxPeriod;$i++){
 					print "<td class='t'>";
 					print number_format(isset($periods[$i]) ? array_sum($periods[$i]) : 0,2);
 					$runningTotal+=array_sum($periods[$i]??[]);
-					$runningTotalTrack[$i]=$runningTotal;
+					$stats[$year]['runningtotal'][$i]=$runningTotal;
 					print "</td>";					
 				}
 				$type='total';
@@ -648,13 +648,44 @@ function donorpress_report_pace(){
 				for($i=$minPeriod;$i<=$maxPeriod;$i++){
 					print "<td class='t'>";
 					if ($year==date("Y") && $currentPeriod<$i){}
-					else print number_format($runningTotalTrack[$i]??0,2);
+					else print number_format($stats[$year]['runningtotal'][$i]??0,2);
 					print "</td>";
 				}
 				print "<td></td><td></td></tr>";
 			}
 		?>
 		</table>
+		<!-- Add a Google Chart Line Graph that tracks running Total -->
+		 <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+    <script type="text/javascript">
+      google.charts.load('current', {'packages':['corechart']});
+      google.charts.setOnLoadCallback(drawChart);
+
+      function drawChart() {
+        var data = google.visualization.arrayToDataTable([
+          ['<?php print $resolution?>'<?php foreach($pace as $year => $periods){ print ",'".$year."'"; }?>]
+		  <?php 
+		  for($i=$minPeriod;$i<=$maxPeriod;$i++){
+			print ",['".$i."'";
+		   foreach($pace as $year => $periods){ print ",".($stats[$year]['runningtotal'][$i]??0); } 
+		   print "]";
+
+		  }
+          ?>
+        ]);
+
+        var options = {
+          title: 'Running Total By Year',        
+          legend: { position: 'bottom' }
+        };
+
+        var chart = new google.visualization.LineChart(document.getElementById('running_total_chart'));
+
+        chart.draw(data, options);
+      }
+    </script>
+	<div id="running_total_chart" style="height:600px;"></div>
+		 
 		<?php
 	}
 
