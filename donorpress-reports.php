@@ -7,7 +7,7 @@ use DonorPress\CustomVariables;
 use DonorPress\DonationReceipt;
 
 if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
-$tabs=['uploads'=>'Recent Uploads/Syncs','year'=>'Year End','trends'=>'Trends','donors'=>'Donors','merge'=>"Merge",'donations'=>'Donations','reg'=>"Regression",'tax'=>"Tax",'sanity'=>"Sanity Check"];
+$tabs=['uploads'=>'Recent Uploads/Syncs','year'=>'Year End','trends'=>'Trends','pace'=>'Pace','donors'=>'Donors','merge'=>"Merge",'donations'=>'Donations','reg'=>"Regression",'tax'=>"Tax",'sanity'=>"Sanity Check"];
 $active_tab=Donor::show_tabs($tabs);
 ?>
 <div id="pluginwrap">
@@ -47,6 +47,9 @@ $active_tab=Donor::show_tabs($tabs);
 		break;
 		case "reg":
 			donorpress_donor_regression();
+		break;
+		case "pace":
+			donorpress_report_pace();
 		break;
 		case "trends":
 			$top=Donor::input('topL','get')?(int)Donor::input('topL','get'):20;
@@ -546,6 +549,115 @@ function donorpress_report_donations(){
 	if(Donor::input('Function','get')=="DonationList"){
 		Donation::report($top,$dateField);
 	}
+}
+
+function donorpress_report_pace(){
+	global $wpdb;
+	$years=Donor::input('years','get')?(int)Donor::input('years','get'):3;
+	if ($years<1) $years=1;
+	$resolution=Donor::input('resolution','get')?:'week';
+	if (!in_array($resolution,['week','month'],true)) $resolution='week';
+	?><form method="get" style="font-size:90%;">
+		<input type="hidden" name="page" value="<?php print esc_attr(Donor::input('page','get'))?>" />
+		<input type="hidden" name="tab" value="<?php print esc_attr(Donor::input('tab','get'))?>" />
+		<label for="pace-lookback-years"><strong>Lookback years:</strong></label>
+		<input id="pace-lookback-years" type="number" name="years" value="<?php print esc_attr($years)?>" min="1" step="1" style="width:80px;" />
+		<strong>Resolution:</strong>
+		<label><input type="radio" name="resolution" value="week"<?php print ($resolution=='week'?' checked':'')?> /> Week</label>
+		<label><input type="radio" name="resolution" value="month"<?php print ($resolution=='month'?' checked':'')?> /> Month</label>
+		<button type="submit">Go</button>
+	</form><?php
+	$SQL="SELECT DATE(`Date`) as Date, CASE WHEN `Type`=5 THEN 'R' WHEN TransactionType>=100 THEN 'S' ELSE 'D' END as Type, SUM(Gross) as Total 
+	FROM ".Donation::get_table_name()." 
+	WHERE `Date`>='".date("Y-01-01",strtotime("-".$years." years"))."' AND Gross>0 
+	Group BY  DATE(`Date`), CASE WHEN `Type`=5 THEN 'R' WHEN TransactionType>=100 THEN 'S' ELSE 'D' END";
+	$results = $wpdb->get_results($SQL);
+	$pace=[];
+	$minPeriod=$maxPeriod=1;
+	if (sizeof($results)>0){
+		foreach ($results as $r){
+			if($resolution=="week"){
+				//change $r->Date to week number of the year, but always assuming a full week starting Sunday; So 12/31 could be counted in a week in January.
+				$startingWeek=$r->Date;
+
+				$year=date("Y",strtotime($startingWeek));
+				$period=date("W",strtotime($startingWeek)); // this should be the week number of the year 0-52
+
+			}else{ //$resolution=="month";
+				$year=date("Y",strtotime($r->Date));
+				$period=date("m",strtotime($r->Date));				
+			}
+			$pace[$year][(int)$period][$r->Type]+=$r->Total;
+			if ($period<$minPeriod) $minPeriod=$period;
+			if ($period>$maxPeriod) $maxPeriod=$period;
+		}
+	}
+	//find min and max period
+	
+
+
+	if (count($pace)){
+		ksort($pace);
+		$types=['D'=>'Donation One Time','R'=>'Donations Recurring','S'=>"Service"];
+		$stats=[];
+		$currentPeriod=(int)date($resolution=="week"?"W":"m");
+		?><style>
+			td.t {text-align:right; font-weight:bold;}
+			td.r{ text-align:right;}
+		</style><table class="dp">
+			<tr><th><?php print $resolution;?></th><th>Type</th><?php
+			for($i=$minPeriod;$i<=$maxPeriod;$i++) print "<th>".$i."</th>";
+			print "<th>Total</th><th>Avg per ".$resolution."</tr>";
+			foreach($pace as $year => $periods){
+				foreach($types as $type=>$typeLabel){
+					print "<tr>";
+					if ($type==key($types)) print "<th rowspan=5>".$year."</th>";
+					print "<th>".$typeLabel."</th>";
+					for($i=$minPeriod;$i<=$maxPeriod;$i++){
+						print "<td class='r'>";
+						if(isset($periods[$i][$type])){
+							print number_format($periods[$i][$type],2);												
+						}
+						if ($year==date("Y") && $currentPeriod<$i){}
+						elseif($periods[$i][$type]){
+							$stats[$year][$type][$i]+=$periods[$i][$type];
+							$stats[$year]['total'][$i]+=$periods[$i][$type];
+						}						
+						print "</td>";
+					}
+					print "<td class='t'>".number_format(array_sum($stats[$year][$type]??[]),2)."</td>";
+					print "<td class='t'>".number_format(array_sum($stats[$year][$type]??[])/count($stats[$year][$type]),2)."</td>";
+
+					print "</tr>";
+				}
+				print "<tr><th>Totals</th>";
+				$runningTotal=0;
+				$runningTotalTrack=[];
+				for($i=$minPeriod;$i<=$maxPeriod;$i++){
+					print "<td class='t'>";
+					print number_format(isset($periods[$i]) ? array_sum($periods[$i]) : 0,2);
+					$runningTotal+=array_sum($periods[$i]??[]);
+					$runningTotalTrack[$i]=$runningTotal;
+					print "</td>";					
+				}
+				$type='total';
+				print "<td class='t'>".number_format(array_sum($stats[$year][$type]??[]),2)."</td>";
+				print "<td class='t'>".number_format(array_sum($stats[$year][$type]??[])/count($stats[$year][$type]),2)."</td>";
+				print "</tr>";
+				print "<tr><th>Running Total</th>";
+				for($i=$minPeriod;$i<=$maxPeriod;$i++){
+					print "<td class='t'>";
+					if ($year==date("Y") && $currentPeriod<$i){}
+					else print number_format($runningTotalTrack[$i]??0,2);
+					print "</td>";
+				}
+				print "<td></td><td></td></tr>";
+			}
+		?>
+		</table>
+		<?php
+	}
+
 }
 
 
